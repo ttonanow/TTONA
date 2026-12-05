@@ -183,6 +183,15 @@
     },
     // 간편 로그인: 이름만 쓰던 계정이면 그 계정에 연결(여행 유지), 아니면 새로 로그인
     async oauth(provider) {
+      // 앱(Capacitor)에서는 구글이 앱 안 웹뷰 로그인을 막아서, 시스템 브라우저로 열고 com.ttonanow.ttona://auth 로 돌아와요
+      const C = window.Capacitor;
+      if (C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.Browser) {
+        const opts = { redirectTo: 'com.ttonanow.ttona://auth', skipBrowserRedirect: true };
+        const r = this.user && this.user.is_anonymous ? await sb.auth.linkIdentity({ provider, options: opts }) : await sb.auth.signInWithOAuth({ provider, options: opts });
+        if (r.error) throw r.error;
+        if (r.data && r.data.url) await C.Plugins.Browser.open({ url: r.data.url });
+        return;
+      }
       const redirectTo = location.origin + location.pathname;
       if (this.user && this.user.is_anonymous) {
         const { error } = await sb.auth.linkIdentity({ provider, options: { redirectTo } });
@@ -191,6 +200,12 @@
         const { error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo } });
         if (error) throw error;
       }
+    },
+    async finishOAuth(url) {
+      const u = new URL(url.replace('com.ttonanow.ttona://', 'https://x/'));
+      const code = u.searchParams.get('code'), err = u.searchParams.get('error_description') || u.searchParams.get('error');
+      if (err) throw new Error(err);
+      if (code) { const { error } = await sb.auth.exchangeCodeForSession(code); if (error) throw error; }
     },
     async emailIn(email, password) {
       const { data, error } = await sb.auth.signInWithPassword({ email, password });
@@ -979,6 +994,23 @@
     move(a, b) { return this.distTxt(this.distKm(a, b)); }
   };
   window.YH = YH;
+  // ---- 앱(Capacitor) 연결: 로그인 복귀, 공유, 뒤로가기 ----
+  (function () {
+    const C = window.Capacitor; if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
+    const P = C.Plugins || {}; window.__yhNative = true;
+    if (P.App) P.App.addListener('appUrlOpen', async (ev) => {
+      const url = (ev && ev.url) || '';
+      if (url.indexOf('com.ttonanow.ttona://auth') === 0) {
+        try { await YH.finishOAuth(url); } catch (e) { console.error(e); }
+        try { P.Browser && P.Browser.close(); } catch (e) {}
+        location.replace(location.pathname + '#home'); location.reload();
+      } else if (url.indexOf('https://ttonanow.github.io/TTONA') === 0) {
+        const h = url.split('#')[1]; if (h) location.hash = '#' + h;
+      }
+    });
+    // 웹뷰에는 공유 시트(navigator.share)가 없어서 앱 공유로 연결
+    if (P.Share && !navigator.share) navigator.share = (d) => P.Share.share({ title: d && d.title, text: d && d.text, url: d && d.url, dialogTitle: '공유하기' });
+  })();
   // 라우팅 가드: 이름이 없으면 시작 화면으로
   window.YH_ROUTE = (route, param) => {
     if (route === 'hello' || route === 'legal') return null;
@@ -2513,12 +2545,12 @@ app.addEventListener('click', (e) => {
   const upd = () => {
     const blue = document.querySelector('section[aria-label="홈"]');
     const c = blue && blue.getBoundingClientRect().top + 300 > 0 ? '#1F4BFF' : '#FFFFFF';
-    if (c !== last) { last = c; meta.setAttribute('content', c); }
+    if (c !== last) { last = c; meta.setAttribute('content', c); const SB = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar; if (window.__yhNative && SB) { try { SB.setBackgroundColor({ color: c }); SB.setStyle({ style: c === '#FFFFFF' ? 'LIGHT' : 'DARK' }); } catch (e) {} } }
   };
-  let tm = 0; const later = () => { clearTimeout(tm); tm = setTimeout(upd, 30); };
+  let tm = 0, tm2 = 0; const later = () => { clearTimeout(tm); clearTimeout(tm2); tm = setTimeout(upd, 30); tm2 = setTimeout(upd, 700); };
   window.addEventListener('scroll', upd, { passive: true });
   window.addEventListener('hashchange', later);
-  new MutationObserver(later).observe(document.getElementById('app') || document.body, { childList: true });
+  new MutationObserver(later).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   later();
 })();
 // 앱 홈에서 뒤로가기 = '앱을 종료할까요?' 확인
@@ -2536,7 +2568,7 @@ app.addEventListener('click', (e) => {
     ask.addEventListener('click', (e) => {
       const x = e.target.closest('[data-x]'); if (!x && e.target !== ask) return;
       const yes = x && x.getAttribute('data-x') === 'yes'; close();
-      if (yes) { try { window.close(); } catch (er) {} setTimeout(() => { try { history.back(); } catch (er) {} }, 150); }
+      if (yes) { const AP = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App; if (window.__yhNative && AP) { AP.exitApp(); return; } try { window.close(); } catch (er) {} setTimeout(() => { try { history.back(); } catch (er) {} }, 150); }
       else guard();
     });
     document.body.appendChild(ask);
@@ -2550,11 +2582,20 @@ app.addEventListener('click', (e) => {
   // 첫 터치: 바로 열린 화면 아래에 앱 홈 깔기 / 앱 홈이면 뒤로가기 받을 기록 하나 깔기
   // 터치는 손을 뗄 때(pointerup·touchend·click)만 크롬이 '사용자 동작'으로 인정해서, 그때 기록을 쌓음
   const onAct = () => {
+    if (window.__yhNative) return; // 앱에서는 뒤로가기를 직접 받아서 기록을 쌓을 필요 없어요
     const under = window.__yhNeedHomeUnder;
     if (under && location.hash === under && !history.state) { window.__yhNeedHomeUnder = ''; try { history.replaceState(null, '', '#home'); history.pushState(null, '', under); } catch (e) {} return; }
     if (isHome() && !ask) guard();
   };
   ['pointerup', 'touchend', 'click', 'keydown'].forEach((ev) => document.addEventListener(ev, onAct, true));
+  const AP = window.__yhNative && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+  if (AP) AP.addListener('backButton', () => {
+    if (ask) { close(); return; }
+    const vis = (el) => el.isConnected && el.getClientRects().length > 0;
+    const open = Array.from(document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"]')).filter(vis).length;
+    if (open || !isHome()) { if (history.length > 1) history.back(); else location.hash = '#home'; return; }
+    confirmExit();
+  });
 })();
 // 단순 완료 알림(토스트)은 숨김. 되돌리기 같은 버튼이 있거나, 실패·진행 중 안내만 보여줌
 (function () {
