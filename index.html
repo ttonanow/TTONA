@@ -94,6 +94,13 @@
     dday(t) { const n = Math.round((D.parse(t.start_date) - D.today()) / 864e5); if (n > 0) return 'D-' + n; if (D.parse(t.end_date) >= D.today()) return '여행 중'; return '다녀옴'; },
     range(t) { const sy = t.start_date.slice(0, 4), ey = t.end_date.slice(0, 4), ty = String(new Date().getFullYear()); const f = (s, y) => (y !== ty ? s.slice(0, 4) + '.' : '') + D.md(s); return t.start_date === t.end_date ? f(t.start_date, sy) : f(t.start_date, sy) + ' – ' + f(t.end_date, ey); }
   };
+  // 앱(Capacitor) 안에서 열렸는지, 그리고 앱 기능 부르기
+  window.yhNat = {
+    on() { const C = window.Capacitor; return !!(C && typeof C.nativePromise === 'function' && (C.isNativePlatform ? C.isNativePlatform() : true)); },
+    call(plugin, method, opts) { return window.Capacitor.nativePromise(plugin, method, opts || {}); },
+    listen(plugin, ev, cb) { return window.Capacitor.nativeCallback(plugin, 'addListener', { eventName: ev }, (data) => cb(data)); }
+  };
+  window.__yhNative = window.yhNat.on();
   const YH = {
     sb, AV, CITIES, D, LS, AIRPORTS,
     WORLD,
@@ -184,12 +191,11 @@
     // 간편 로그인: 이름만 쓰던 계정이면 그 계정에 연결(여행 유지), 아니면 새로 로그인
     async oauth(provider) {
       // 앱(Capacitor)에서는 구글이 앱 안 웹뷰 로그인을 막아서, 시스템 브라우저로 열고 com.ttonanow.ttona://auth 로 돌아와요
-      const C = window.Capacitor;
-      if (C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.Browser) {
+      if (window.yhNat && window.yhNat.on()) {
         const opts = { redirectTo: 'com.ttonanow.ttona://auth', skipBrowserRedirect: true };
         const r = this.user && this.user.is_anonymous ? await sb.auth.linkIdentity({ provider, options: opts }) : await sb.auth.signInWithOAuth({ provider, options: opts });
         if (r.error) throw r.error;
-        if (r.data && r.data.url) await C.Plugins.Browser.open({ url: r.data.url });
+        if (r.data && r.data.url) await window.yhNat.call('Browser', 'open', { url: r.data.url });
         return;
       }
       const redirectTo = location.origin + location.pathname;
@@ -994,22 +1000,21 @@
     move(a, b) { return this.distTxt(this.distKm(a, b)); }
   };
   window.YH = YH;
-  // ---- 앱(Capacitor) 연결: 로그인 복귀, 공유, 뒤로가기 ----
+  // ---- 앱(Capacitor) 연결: 로그인 복귀, 공유 ----
   (function () {
-    const C = window.Capacitor; if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
-    const P = C.Plugins || {}; window.__yhNative = true;
-    if (P.App) P.App.addListener('appUrlOpen', async (ev) => {
+    const N = window.yhNat; if (!N || !N.on()) return;
+    N.listen('App', 'appUrlOpen', async (ev) => {
       const url = (ev && ev.url) || '';
       if (url.indexOf('com.ttonanow.ttona://auth') === 0) {
         try { await YH.finishOAuth(url); } catch (e) { console.error(e); }
-        try { P.Browser && P.Browser.close(); } catch (e) {}
+        try { N.call('Browser', 'close'); } catch (e) {}
         location.replace(location.pathname + '#home'); location.reload();
       } else if (url.indexOf('https://ttonanow.github.io/TTONA') === 0) {
         const h = url.split('#')[1]; if (h) location.hash = '#' + h;
       }
     });
     // 웹뷰에는 공유 시트(navigator.share)가 없어서 앱 공유로 연결
-    if (P.Share && !navigator.share) navigator.share = (d) => P.Share.share({ title: d && d.title, text: d && d.text, url: d && d.url, dialogTitle: '공유하기' });
+    if (!navigator.share) navigator.share = (d) => N.call('Share', 'share', { title: d && d.title, text: d && d.text, url: d && d.url, dialogTitle: '공유하기' });
   })();
   // 라우팅 가드: 이름이 없으면 시작 화면으로
   window.YH_ROUTE = (route, param) => {
@@ -2543,9 +2548,11 @@ app.addEventListener('click', (e) => {
   const meta = document.querySelector('meta[name="theme-color"]'); if (!meta) return;
   let last = '';
   const upd = () => {
-    const blue = document.querySelector('section[aria-label="홈"]');
-    const c = blue && blue.getBoundingClientRect().top + 300 > 0 ? '#1F4BFF' : '#FFFFFF';
-    if (c !== last) { last = c; meta.setAttribute('content', c); const SB = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar; if (window.__yhNative && SB) { try { SB.setBackgroundColor({ color: c }); SB.setStyle({ style: c === '#FFFFFF' ? 'LIGHT' : 'DARK' }); } catch (e) {} } }
+    // 화면 맨 위 배경색을 보고 정해요 (앱 홈·로그인 화면처럼 위가 파란 곳은 파랑)
+    let el = document.elementFromPoint(Math.round(innerWidth / 2), 2), bg = '';
+    while (el && el !== document.documentElement) { const b = getComputedStyle(el).backgroundColor; if (b && b !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(b)) { bg = b; break; } el = el.parentElement; }
+    const c = /rgb\(31,\s*75,\s*255\)/.test(bg) ? '#1F4BFF' : '#FFFFFF';
+    if (c !== last) { last = c; meta.setAttribute('content', c); if (window.__yhNative) { try { window.yhNat.call('StatusBar', 'setBackgroundColor', { color: c }); window.yhNat.call('StatusBar', 'setStyle', { style: c === '#FFFFFF' ? 'LIGHT' : 'DARK' }); } catch (e) {} } }
   };
   let tm = 0, tm2 = 0; const later = () => { clearTimeout(tm); clearTimeout(tm2); tm = setTimeout(upd, 30); tm2 = setTimeout(upd, 700); };
   window.addEventListener('scroll', upd, { passive: true });
@@ -2568,7 +2575,7 @@ app.addEventListener('click', (e) => {
     ask.addEventListener('click', (e) => {
       const x = e.target.closest('[data-x]'); if (!x && e.target !== ask) return;
       const yes = x && x.getAttribute('data-x') === 'yes'; close();
-      if (yes) { const AP = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App; if (window.__yhNative && AP) { AP.exitApp(); return; } try { window.close(); } catch (er) {} setTimeout(() => { try { history.back(); } catch (er) {} }, 150); }
+      if (yes) { if (window.__yhNative) { window.yhNat.call('App', 'exitApp'); return; } try { window.close(); } catch (er) {} setTimeout(() => { try { history.back(); } catch (er) {} }, 150); }
       else guard();
     });
     document.body.appendChild(ask);
@@ -2588,8 +2595,7 @@ app.addEventListener('click', (e) => {
     if (isHome() && !ask) guard();
   };
   ['pointerup', 'touchend', 'click', 'keydown'].forEach((ev) => document.addEventListener(ev, onAct, true));
-  const AP = window.__yhNative && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
-  if (AP) AP.addListener('backButton', () => {
+  if (window.__yhNative) window.yhNat.listen('App', 'backButton', () => {
     if (ask) { close(); return; }
     const vis = (el) => el.isConnected && el.getClientRects().length > 0;
     const open = Array.from(document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"]')).filter(vis).length;
