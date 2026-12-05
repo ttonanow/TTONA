@@ -98,9 +98,11 @@
   window.yhNat = {
     on() { const C = window.Capacitor; return !!(C && typeof C.nativePromise === 'function' && (C.isNativePlatform ? C.isNativePlatform() : true)); },
     call(plugin, method, opts) { return window.Capacitor.nativePromise(plugin, method, opts || {}); },
-    listen(plugin, ev, cb) { return window.Capacitor.nativeCallback(plugin, 'addListener', { eventName: ev }, (data) => cb(data)); }
+    listen(plugin, ev, cb) { return window.Capacitor.nativeCallback(plugin, 'addListener', { eventName: ev }, (data) => cb(data)); },
+    // 새로고침 직후엔 앱 연결이 조금 늦게 붙을 수 있어서, 붙을 때까지 잠깐 기다렸다가 실행
+    ready(cb) { if (this.on()) { cb(); return; } let n = 0; const t = setInterval(() => { if (this.on()) { clearInterval(t); cb(); } else if (++n > 50) clearInterval(t); }, 200); }
   };
-  window.__yhNative = window.yhNat.on();
+  Object.defineProperty(window, '__yhNative', { get: () => window.yhNat.on(), configurable: true });
   const YH = {
     sb, AV, CITIES, D, LS, AIRPORTS,
     WORLD,
@@ -1001,8 +1003,8 @@
   };
   window.YH = YH;
   // ---- 앱(Capacitor) 연결: 로그인 복귀, 공유 ----
-  (function () {
-    const N = window.yhNat; if (!N || !N.on()) return;
+  window.yhNat.ready(function () {
+    const N = window.yhNat;
     N.listen('App', 'appUrlOpen', async (ev) => {
       const url = (ev && ev.url) || '';
       if (url.indexOf('com.ttonanow.ttona://auth') === 0) {
@@ -1015,7 +1017,7 @@
     });
     // 웹뷰에는 공유 시트(navigator.share)가 없어서 앱 공유로 연결
     if (!navigator.share) navigator.share = (d) => N.call('Share', 'share', { title: d && d.title, text: d && d.text, url: d && d.url, dialogTitle: '공유하기' });
-  })();
+  });
   // 라우팅 가드: 이름이 없으면 시작 화면으로
   window.YH_ROUTE = (route, param) => {
     if (route === 'hello' || route === 'legal') return null;
@@ -2575,7 +2577,7 @@ app.addEventListener('click', (e) => {
     ask.addEventListener('click', (e) => {
       const x = e.target.closest('[data-x]'); if (!x && e.target !== ask) return;
       const yes = x && x.getAttribute('data-x') === 'yes'; close();
-      if (yes) { if (window.__yhNative) { window.yhNat.call('App', 'exitApp'); return; } try { window.close(); } catch (er) {} setTimeout(() => { try { history.back(); } catch (er) {} }, 150); }
+      if (yes) { if (window.__yhNative) { window.yhNat.call('App', 'exitApp'); setTimeout(() => { try { window.yhNat.call('App', 'minimizeApp'); } catch (er) {} }, 400); return; } try { window.close(); } catch (er) {} setTimeout(() => { try { history.back(); } catch (er) {} }, 150); }
       else guard();
     });
     document.body.appendChild(ask);
@@ -2595,13 +2597,13 @@ app.addEventListener('click', (e) => {
     if (isHome() && !ask) guard();
   };
   ['pointerup', 'touchend', 'click', 'keydown'].forEach((ev) => document.addEventListener(ev, onAct, true));
-  if (window.__yhNative) window.yhNat.listen('App', 'backButton', () => {
+  window.yhNat.ready(() => window.yhNat.listen('App', 'backButton', () => {
     if (ask) { close(); return; }
     const vis = (el) => el.isConnected && el.getClientRects().length > 0;
     const open = Array.from(document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"]')).filter(vis).length;
     if (open || !isHome()) { if (history.length > 1) history.back(); else location.hash = '#home'; return; }
     confirmExit();
-  });
+  }));
 })();
 // 단순 완료 알림(토스트)은 숨김. 되돌리기 같은 버튼이 있거나, 실패·진행 중 안내만 보여줌
 (function () {
