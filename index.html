@@ -214,6 +214,7 @@ Object.defineProperty(window, '__yhNative', { get: () => window.yhNat.on(), conf
     async finishOAuth(url) {
       // 이 안의 URL은 Supabase 주소 문자열이라 주소 해석은 window.URL로
       const u = new window.URL(url.replace('com.ttonanow.ttona://', 'https://x/'));
+      if (u.hash && u.hash.length > 1 && !u.search) u.search = u.hash.slice(1);
       const code = u.searchParams.get('code'), err = u.searchParams.get('error_description') || u.searchParams.get('error');
       if (err) throw new Error(err);
       if (!code) throw new Error('no code');
@@ -1025,7 +1026,8 @@ Object.defineProperty(window, '__yhNative', { get: () => window.yhNat.on(), conf
     N.listen('App', 'appUrlOpen', async (ev) => {
       const url = (ev && ev.url) || '';
       window.yhDbg('urlOpen ' + url.slice(0, 40));
-      if (url.indexOf('com.ttonanow.ttona://auth') === 0) {
+      // 로그인 복귀: 앱 주소(com.ttonanow.ttona://auth) 또는 앱 링크로 열린 auth.html 둘 다
+      if (url.indexOf('com.ttonanow.ttona://auth') === 0 || /^https:\/\/ttonanow\.github\.io\/TTONA\/auth\.html/.test(url)) {
         window.__yhOAuthDone = true;
         try { await YH.finishOAuth(url); window.yhDbg('token ok'); } catch (e) { console.error(e); window.yhDbg('token err ' + ((e && e.message) || e)); YH.LS.set('yh-oauth-err', String((e && e.message) || e).slice(0, 80)); }
         try { N.call('Browser', 'close'); } catch (e) {}
