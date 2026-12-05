@@ -194,7 +194,7 @@
     async oauth(provider) {
       // 앱(Capacitor)에서는 구글이 앱 안 웹뷰 로그인을 막아서, 시스템 브라우저로 열고 com.ttonanow.ttona://auth 로 돌아와요
       if (window.yhNat && window.yhNat.on()) {
-        const opts = { redirectTo: 'com.ttonanow.ttona://auth', skipBrowserRedirect: true };
+        const opts = { redirectTo: 'https://ttonanow.github.io/TTONA/auth.html', skipBrowserRedirect: true };
         const r = this.user && this.user.is_anonymous ? await sb.auth.linkIdentity({ provider, options: opts }) : await sb.auth.signInWithOAuth({ provider, options: opts });
         if (r.error) throw r.error;
         if (r.data && r.data.url) await window.yhNat.call('Browser', 'open', { url: r.data.url });
