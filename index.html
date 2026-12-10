@@ -122,8 +122,9 @@
       const A = this, N = window.yhNat;
       const slotOf = (id) => Object.keys(A.ban).find((k) => A.ban[k] && A.ban[k].id === id);
       A.ready = (async () => {
-        const c = await N.call('Admob', 'requestConsent', {});
-        if (!c || !c.canRequestAds) return false;
+        let c = null;
+        try { c = await N.call('Admob', 'requestConsent', {}); } catch (e) { c = { canRequestAds: true }; }
+        if (c && c.canRequestAds === false) return false;
         await N.call('Admob', 'initialize', {});
         return true;
       })().catch(() => false);
