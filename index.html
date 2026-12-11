@@ -107,7 +107,7 @@
   window.yhAds = {
     UNIT: { home: 'ca-app-pub-4559201743792115/1653190419' },
     TEST_UNIT: 'ca-app-pub-3940256099942544/6300978111',
-    USE_TEST: true, // 실광고로 바꿀 때만 false
+    USE_TEST: false, // 실광고로 바꿀 때만 false
     RETRY_MS: 300000, // 광고 로드에 실패하면 이 시간 동안 자리를 접어둠
     fail: {}, ban: {}, hgt: {}, started: false, off: false, ready: null,
     preview() { try { return /[?&]adpreview=1/.test(location.search) || localStorage.getItem('yh-adpreview') === '1'; } catch (e) { return false; } },
