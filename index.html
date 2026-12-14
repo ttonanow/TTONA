@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="yh-ver" content="v316">
+<meta name="yh-ver" content="v317">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#FFFFFF">
@@ -3395,7 +3395,7 @@ else go(location.hash.slice(1) || 'home');
   const IC = {
     x: '<path d="M6 6l12 12M18 6 6 18"/>', back: '<path d="m15 5-7 7 7 7"/>', plus: '<path d="M12 5v14M5 12h14"/>',
     play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>', scis: '<circle cx="6" cy="7" r="2.6"/><circle cx="6" cy="17" r="2.6"/><path d="M8.2 8.4 20 16M8.2 15.6 20 8"/>',
-    minus: '<path d="M6 12h12"/>', pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>', vid: '<rect x="3" y="5.5" width="13" height="13" rx="2.5"/><path d="m16 10.2 5-3v9.6l-5-3"/>', trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>'
+    minus: '<path d="M6 12h12"/>', pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>', note: '<rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 8.5h6M9 12h6M9 15.5h4"/>', vid: '<rect x="3" y="5.5" width="13" height="13" rx="2.5"/><path d="m16 10.2 5-3v9.6l-5-3"/>', trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>'
   };
   const svg = (k, s, c, w) => '<svg width="' + (s || 22) + '" height="' + (s || 22) + '" viewBox="0 0 24 24" fill="none" stroke="' + (c || 'currentColor') + '" stroke-width="' + (w || 2) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg>';
   const GRIP = '<svg width="14" height="20" viewBox="0 0 14 20" aria-hidden="true">' + [4, 10].map((x) => [4, 10, 16].map((y) => '<circle cx="' + x + '" cy="' + y + '" r="1.7" fill="currentColor"/>').join('')).join('') + '</svg>';
@@ -3521,7 +3521,7 @@ else go(location.hash.slice(1) || 'home');
           + '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><div style="font-size:15px;font-weight:700;display:flex;gap:6px;align-items:baseline;min-width:0"><span style="flex:none">' + (c.taken_known ? '' : '<span style="font-weight:500;color:#8A909B;font-size:13px">올린 시각 </span>') + esc(hm(c.taken_at)) + '</span>' + '</div>'
           + (c.memo ? '<div style="font-size:13px;color:#333A45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(c.memo) + '</div>' : '')
           + '<div style="display:flex;align-items:center;gap:6px;font-size:13px;color:#555B66"><img src="' + esc(avatar(m.avatar)) + '" alt="" style="width:18px;height:18px;border-radius:9px;object-fit:cover">' + esc(m.name) + (c.user_id === me ? ' (나)' : '') + '</div></div>'
-          + (c.user_id === me ? '<button data-ed="' + i + '" aria-label="' + esc(hm(c.taken_at)) + ' 클립 편집" style="flex:none;width:36px;height:44px;border:none;background:none;color:#8A909B;display:flex;align-items:center;justify-content:center;cursor:pointer">' + svg('pen', 20) + '</button><button data-rmc="' + i + '" aria-label="' + esc(hm(c.taken_at)) + ' 클립 빼기" style="flex:none;width:36px;height:44px;border:none;background:none;color:#8A909B;display:flex;align-items:center;justify-content:center;cursor:pointer;margin-right:-4px">' + svg('trash', 20) + '</button>' : '')
+          + (c.user_id === me ? '<button data-mm="' + i + '" aria-label="' + esc(hm(c.taken_at)) + ' 클립 메모" style="flex:none;width:36px;height:44px;border:none;background:none;color:#8A909B;display:flex;align-items:center;justify-content:center;cursor:pointer">' + svg('note', 20) + '</button><button data-ed="' + i + '" aria-label="' + esc(hm(c.taken_at)) + ' 클립 편집" style="flex:none;width:36px;height:44px;border:none;background:none;color:#8A909B;display:flex;align-items:center;justify-content:center;cursor:pointer">' + svg('scis', 20) + '</button><button data-rmc="' + i + '" aria-label="' + esc(hm(c.taken_at)) + ' 클립 빼기" style="flex:none;width:36px;height:44px;border:none;background:none;color:#8A909B;display:flex;align-items:center;justify-content:center;cursor:pointer;margin-right:-4px">' + svg('trash', 20) + '</button>' : '')
           + (canMove ? '<span data-grip aria-label="꾹 눌러 순서 바꾸기" role="img" style="flex:none;width:40px;height:56px;display:flex;align-items:center;justify-content:center;color:#B4BAC4;touch-action:none;cursor:grab">' + GRIP + '</span>' : '')
           + '</div>';
       });
@@ -3543,6 +3543,7 @@ else go(location.hash.slice(1) || 'home');
         data.clips.forEach((c) => { c.ord = null; c.day = null; }); draw();
       };
       const pa = el.querySelector('[data-all]'); if (pa) pa.onclick = () => player(who, 0, data, refresh);
+      el.querySelectorAll('[data-mm]').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); if (el.__dragged) return; memoEdit(who[+b.getAttribute('data-mm')], draw); }; });
       el.querySelectorAll('[data-ed]').forEach((b) => { b.onclick = async (ev) => { ev.stopPropagation(); if (el.__dragged) return; if (await reEdit(tripId, data, who[+b.getAttribute('data-ed')])) refresh(); }; });
       el.querySelectorAll('[data-rmc]').forEach((b) => { b.onclick = async (ev) => { ev.stopPropagation(); if (el.__dragged) return; if (await delClip(who[+b.getAttribute('data-rmc')], data)) refresh(); }; });
       el.querySelectorAll('[data-play]').forEach((b) => { b.onclick = (e) => { if (el.__dragged) return; player(who, +b.getAttribute('data-play'), data, refresh); }; });
@@ -3718,7 +3719,7 @@ else go(location.hash.slice(1) || 'home');
     const cover = (html) => { const d = document.createElement('div'); d.setAttribute('role', 'status'); d.style.cssText = 'position:fixed;inset:0;z-index:' + (140 + stack.length) + ';background:rgba(255,255,255,.96);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;color:#0E1116;' + FONT; d.innerHTML = STY + html; document.body.appendChild(d); return d; };
     const wait = cover(DOTS);
     try { const r = await fetch(c.url); if (!r.ok) throw new Error('http ' + r.status); blob = await r.blob(); } catch (e) { console.error(e); }
-    const it = { url: blob ? URL.createObjectURL(blob) : '', ok: !!blob, tf: { z: 1, x: 0, y: 0, rot: 0 }, trimmed: true, memo: c.memo || null };
+    const it = { url: blob ? URL.createObjectURL(blob) : '', ok: !!blob, tf: { z: 1, x: 0, y: 0, rot: 0 }, trimmed: true, memo: c.memo || null, reedit: true };
     const ratio0 = R.ratio;
     if (it.ok) { try { const v = await vidOf(it.url); it.dur = v.duration; if (!isFinite(it.dur)) { v.currentTime = 1e9; await seek(v, 1e9); it.dur = v.duration || c.dur || 0; } v.removeAttribute('src'); v.load(); } catch (e) { it.ok = false; } }
     wait.remove();
@@ -3955,7 +3956,7 @@ else go(location.hash.slice(1) || 'home');
       + '<p data-hint style="margin:10px 20px 0;font-size:12px;color:#8A909B;text-align:center"></p></div>';
     const $ = (q) => el.querySelector(q);
     const v = $('[data-v]'); v.src = it.url;
-    const memoIn = $('[data-memo]'); memoIn.value = it.memo || ''; memoIn.onfocus = () => { memoIn.style.borderColor = '#C6F432'; }; memoIn.onblur = () => { memoIn.style.borderColor = '#333A45'; };
+    const memoIn = $('[data-memo]'); memoIn.value = it.memo || ''; if (it.reedit) memoIn.parentNode.style.display = 'none'; memoIn.onfocus = () => { memoIn.style.borderColor = '#C6F432'; }; memoIn.onblur = () => { memoIn.style.borderColor = '#333A45'; };
     const stage = $('[data-stage]'), fr = $('[data-frame]'), pv = $('[data-pv]'), grid = $('[data-grid]'), zp = $('[data-zp]');
     const strip = $('[data-strip]'), track = $('[data-track]'), cvs = $('[data-c]');
     const box = $('[data-box]'), hs = $('[data-h="s"]'), he = $('[data-h="e"]'), ph = $('[data-ph]'), dimL = $('[data-dimL]'), dimR = $('[data-dimR]');
