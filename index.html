@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="yh-ver" content="v304">
+<meta name="yh-ver" content="v305">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#FFFFFF">
@@ -3635,7 +3635,7 @@ else go(location.hash.slice(1) || 'home');
     el.innerHTML = STY + '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center"><video data-v playsinline webkit-playsinline preload="auto" style="width:100%;height:100%;object-fit:contain;background:#000"></video><video data-n muted playsinline preload="auto" style="display:none"></video></div>'
       + '<div style="position:absolute;left:0;right:0;top:0;padding:calc(10px + var(--yh-satx,0px)) 12px 30px;background:linear-gradient(rgba(0,0,0,.55),rgba(0,0,0,0))"><div data-bars style="display:flex;gap:3px;padding:0 4px"></div><div style="display:flex;align-items:center;gap:10px;margin-top:10px;padding-left:4px"><img data-av alt="" style="width:30px;height:30px;border-radius:15px;object-fit:cover;background:#333"><div style="flex:1;min-width:0"><div data-who style="font-size:14px;font-weight:700"></div><div data-when style="font-size:12px;opacity:.8"></div></div><button data-x aria-label="닫기" style="width:44px;height:44px;border:none;background:none;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer">' + svg('x', 26) + '</button></div></div>'
       + '<button data-prev aria-label="이전 클립" style="position:absolute;left:0;top:110px;bottom:110px;width:35%;border:none;background:none;cursor:pointer"></button><button data-next aria-label="다음 클립" style="position:absolute;right:0;top:110px;bottom:110px;width:65%;border:none;background:none;cursor:pointer"></button>'
-      + '<div style="position:absolute;left:0;right:0;bottom:0;padding:30px 20px calc(20px + var(--yh-sab,0px));background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.55));display:flex;align-items:center;justify-content:space-between;gap:12px"><span data-place style="font-size:14px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><button data-del style="flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.25);color:#fff;font:inherit;font-size:13px;font-weight:700;display:flex;align-items:center;gap:4px;cursor:pointer">' + svg('trash', 16) + '이 클립 빼기</button></div>';
+      + '<div style="position:absolute;left:0;right:0;bottom:0;padding:30px 20px calc(20px + var(--yh-sab,0px));background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.55));display:flex;align-items:center;justify-content:space-between;gap:12px"><span data-place style="font-size:14px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><span data-mine style="flex:none;display:flex;gap:8px"><button data-edit style="flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.25);color:#fff;font:inherit;font-size:13px;font-weight:700;display:flex;align-items:center;gap:4px;cursor:pointer">' + svg('scis', 16) + '편집</button><button data-del style="flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.25);color:#fff;font:inherit;font-size:13px;font-weight:700;display:flex;align-items:center;gap:4px;cursor:pointer">' + svg('trash', 16) + '빼기</button></span></div>';
     const v = el.querySelector('[data-v]'), nv = el.querySelector('[data-n]');
     const bars = el.querySelector('[data-bars]');
     bars.innerHTML = list.map(() => '<span style="flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.35);overflow:hidden"><i style="display:block;height:100%;width:0;background:#fff"></i></span>').join('');
@@ -3646,7 +3646,7 @@ else go(location.hash.slice(1) || 'home');
       el.querySelector('[data-who]').textContent = m.name + (c.user_id === me ? ' (나)' : '');
       el.querySelector('[data-when]').textContent = 'Day ' + c.d + ' · ' + hm(c.taken_at);
       el.querySelector('[data-place]').textContent = c.place || '';
-      el.querySelector('[data-del]').style.visibility = c.user_id === me ? 'visible' : 'hidden';
+      el.querySelector('[data-mine]').style.visibility = c.user_id === me ? 'visible' : 'hidden';
       bars.querySelectorAll('i').forEach((b, k) => { b.style.width = k < i ? '100%' : '0'; });
       v.src = c.url; v.currentTime = 0;
       const p = v.play(); if (p && p.catch) p.catch(() => { v.muted = true; v.play().catch(() => {}); });
@@ -3659,6 +3659,11 @@ else go(location.hash.slice(1) || 'home');
     el.querySelector('[data-next]').onclick = () => go(i + 1);
     el.querySelector('[data-prev]').onclick = () => { if (v.currentTime > 1.2) { v.currentTime = 0; v.play().catch(() => {}); } else go(i - 1); };
     el.querySelector('[data-x]').onclick = () => close(el);
+    el.querySelector('[data-edit]').onclick = async () => {
+      v.pause();
+      const ok = await reEdit(data.trip && data.trip.id || list[i].trip_id, data, list[i]);
+      if (ok) { close(el); refresh && refresh(); } else v.play().catch(() => {});
+    };
     el.querySelector('[data-del]').onclick = async () => {
       v.pause();
       const c = list[i];
@@ -3675,6 +3680,47 @@ else go(location.hash.slice(1) || 'home');
     };
     el.__onclose = () => { cancelAnimationFrame(raf); v.pause(); v.removeAttribute('src'); nv.removeAttribute('src'); };
     show(); tick();
+  }
+
+  // 이미 올린 내 클립 다시 편집: 올라간 영상을 받아서 자르기·비율·확대·회전 후 바꿔 올려요
+  async function reEdit(tripId, data, c) {
+    if (!c || !c.url) return false;
+    const R = { ratio: (data.trip && RATIOS[data.trip.clip_ratio] && data.trip.clip_ratio) || '9:16' };
+    let blob = null;
+    const cover = (html) => { const d = document.createElement('div'); d.setAttribute('role', 'status'); d.style.cssText = 'position:fixed;inset:0;z-index:' + (140 + stack.length) + ';background:rgba(255,255,255,.96);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;color:#0E1116;' + FONT; d.innerHTML = STY + html; document.body.appendChild(d); return d; };
+    const wait = cover(DOTS);
+    try { const r = await fetch(c.url); if (!r.ok) throw new Error('http ' + r.status); blob = await r.blob(); } catch (e) { console.error(e); }
+    const it = { url: blob ? URL.createObjectURL(blob) : '', ok: !!blob, tf: { z: 1, x: 0, y: 0, rot: 0 }, trimmed: true };
+    if (it.ok) { try { const v = await vidOf(it.url); it.dur = v.duration; if (!isFinite(it.dur)) { v.currentTime = 1e9; await seek(v, 1e9); it.dur = v.duration || c.dur || 0; } v.removeAttribute('src'); v.load(); } catch (e) { it.ok = false; } }
+    wait.remove();
+    if (!it.ok || !(it.dur > 0)) { if (it.url) URL.revokeObjectURL(it.url); toast('영상을 불러오지 못했어요'); return false; }
+    it.s = 0; it.e = Math.min(it.dur, MAXC);
+    const go = await new Promise((res) => { trim(it, R, (s, e) => { it.s = s; it.e = e; res(true); }, () => res(false)); });
+    if (!go) { URL.revokeObjectURL(it.url); return false; }
+    const box = cover(DOTS + '<p style="margin:0;font-size:16px;font-weight:700">편집한 클립 저장하는 중</p><p style="margin:0;font-size:13px;color:#555B66">화면을 끄지 말고 잠시 기다려주세요</p><div style="width:200px;height:4px;border-radius:2px;background:#E6E9EE;overflow:hidden"><i data-p style="display:block;height:100%;width:0;background:#1F4BFF;transition:width .2s"></i></div>');
+    const bar = box.querySelector('[data-p]');
+    let actx = null; try { actx = new (window.AudioContext || window.webkitAudioContext)(); await actx.resume(); } catch (e) { actx = null; }
+    let ok = false;
+    try {
+      saveRatio(tripId, data.trip, R.ratio);
+      const out = await encode(it, actx, (p) => { bar.style.width = Math.round(p * 90) + '%'; }, R.ratio);
+      const uid = YH.user.id, id = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2));
+      const ext = /mp4/.test(out.mime) ? 'mp4' : 'webm';
+      const path = tripId + '/' + uid + '/' + id + '.' + ext, tpath = tripId + '/' + uid + '/' + id + '.jpg';
+      const u1 = await sb().storage.from(BUCKET).upload(path, out.blob, { contentType: 'video/' + ext, upsert: false });
+      if (u1.error) throw u1.error;
+      const u2 = await sb().storage.from(BUCKET).upload(tpath, out.thumb, { contentType: 'image/jpeg', upsert: false });
+      bar.style.width = '96%';
+      const r = await sb().from('trip_clips').update({ path, thumb: u2.error ? null : tpath, mime: out.mime, dur: Math.round(out.dur * 10) / 10, size: out.blob.size }).eq('id', c.id);
+      if (r.error) { sb().storage.from(BUCKET).remove([path, tpath]).catch(() => {}); throw r.error; }
+      sb().storage.from(BUCKET).remove([c.path, c.thumb].filter(Boolean)).catch(() => {});
+      ok = true;
+    } catch (e) { console.error(e); }
+    if (actx) actx.close().catch(() => {});
+    URL.revokeObjectURL(it.url);
+    box.remove();
+    toast(ok ? '편집한 클립으로 바꿨어요' : '저장하지 못했어요. 다시 해주세요');
+    return ok;
   }
 
   // ---- 2. 클립 올리기 ----
@@ -3845,7 +3891,8 @@ else go(location.hash.slice(1) || 'home');
   }
 
   // ---- 2c·2d. 자르기 ----
-  async function trim(it, R, done) {
+  async function trim(it, R, done, cancel) {
+    let okd = false;
     const el = layer('편집', '#0E1116', '#FFFFFF');
     const D = it.dur;
     let s = it.s, e = it.trimmed || D <= MAXC + 0.05 ? it.e : Math.min(D, MAXC);
@@ -3958,9 +4005,9 @@ else go(location.hash.slice(1) || 'home');
       lay(); held = false; v.currentTime = s; v.play().catch(() => {});
     };
     strip.addEventListener('pointerup', up); strip.addEventListener('pointercancel', up);
-    const finish = () => { live = false; v.pause(); v.removeAttribute('src'); };
+    const finish = () => { live = false; v.pause(); v.removeAttribute('src'); if (!okd && cancel) cancel(); };
     $('[data-x]').onclick = () => { Object.assign(tf, tf0); R.ratio = ratio0; close(el); };
-    $('[data-ok]').onclick = () => { close(el); done(s, e); };
+    $('[data-ok]').onclick = () => { okd = true; close(el); done(s, e); };
     el.__onclose = finish;
     const onRs = () => { sizeFrame(); lay(); };
     window.addEventListener('resize', onRs);
