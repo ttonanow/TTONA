@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="yh-ver" content="v307">
+<meta name="yh-ver" content="v308">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#FFFFFF">
@@ -3520,6 +3520,7 @@ else go(location.hash.slice(1) || 'home');
           + '<button data-play="' + i + '" aria-label="' + esc(hm(c.taken_at)) + ' 클립 보기" style="flex:none;position:relative;width:64px;height:64px;border-radius:10px;overflow:hidden;border:none;padding:0;background:#0E1116;cursor:pointer">' + (c.turl ? '<img src="' + esc(c.turl) + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block" draggable="false">' : '') + '<span style="position:absolute;right:4px;bottom:4px;background:rgba(14,17,22,.72);color:#fff;font-size:11px;font-weight:700;padding:1px 5px;border-radius:5px">' + len(c.dur) + '</span></button>'
           + '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><div style="font-size:15px;font-weight:700;display:flex;gap:6px;align-items:baseline;min-width:0"><span style="flex:none">' + (c.taken_known ? '' : '<span style="font-weight:500;color:#8A909B;font-size:13px">올린 시각 </span>') + esc(hm(c.taken_at)) + '</span>' + (c.place ? '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(c.place) + '</span>' : '') + '</div>'
           + '<div style="display:flex;align-items:center;gap:6px;font-size:13px;color:#555B66"><img src="' + esc(avatar(m.avatar)) + '" alt="" style="width:18px;height:18px;border-radius:9px;object-fit:cover">' + esc(m.name) + (c.user_id === me ? ' (나)' : '') + '</div></div>'
+          + (c.user_id === me ? '<button data-more="' + i + '" aria-label="' + esc(hm(c.taken_at)) + ' 클립 편집·빼기" style="flex:none;width:40px;height:48px;border:none;background:none;color:#8A909B;display:flex;align-items:center;justify-content:center;cursor:pointer;margin-right:-6px"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="19" cy="12" r="1.9" fill="currentColor"/></svg></button>' : '')
           + (canMove ? '<span data-grip aria-label="꾹 눌러 순서 바꾸기" role="img" style="flex:none;width:40px;height:56px;display:flex;align-items:center;justify-content:center;color:#B4BAC4;touch-action:none;cursor:grab">' + GRIP + '</span>' : '')
           + '</div>';
       });
@@ -3541,6 +3542,7 @@ else go(location.hash.slice(1) || 'home');
         data.clips.forEach((c) => { c.ord = null; c.day = null; }); draw();
       };
       const pa = el.querySelector('[data-all]'); if (pa) pa.onclick = () => player(who, 0, data, refresh);
+      el.querySelectorAll('[data-more]').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); if (el.__dragged) return; clipMenu(tripId, data, who[+b.getAttribute('data-more')], refresh); }; });
       el.querySelectorAll('[data-play]').forEach((b) => { b.onclick = (e) => { if (el.__dragged) return; player(who, +b.getAttribute('data-play'), data, refresh); }; });
       const ls = el.querySelector('[data-list]');
       if (ls && canMove) dragSort(el, ls, async (rows) => {
@@ -3667,12 +3669,7 @@ else go(location.hash.slice(1) || 'home');
     el.querySelector('[data-del]').onclick = async () => {
       v.pause();
       const c = list[i];
-      const ok = await confirmBox('이 클립을 뺄까요?', '같이 간 사람들의 영상에서도 빠지고, 되돌릴 수 없어요.', '빼기');
-      if (!ok) { v.play().catch(() => {}); return; }
-      const r = await sb().from('trip_clips').delete().eq('id', c.id);
-      if (r.error) { toast('빼지 못했어요'); v.play().catch(() => {}); return; }
-      sb().storage.from(BUCKET).remove([c.path, c.thumb].filter(Boolean)).catch(() => {});
-      data.clips = data.clips.filter((x) => x.id !== c.id);
+      if (!(await delClip(c, data))) { v.play().catch(() => {}); return; }
       list.splice(i, 1); bars.lastElementChild && bars.lastElementChild.remove();
       refresh && refresh();
       if (!list.length) { close(el); return; }
@@ -3680,6 +3677,26 @@ else go(location.hash.slice(1) || 'home');
     };
     el.__onclose = () => { cancelAnimationFrame(raf); v.pause(); v.removeAttribute('src'); nv.removeAttribute('src'); };
     show(); tick();
+  }
+
+  // 목록의 ⋯ : 편집 · 빼기
+  const afterNav = () => new Promise((r) => { let d = false; const f = () => { if (d) return; d = true; window.removeEventListener('popstate', f); setTimeout(r, 40); }; window.addEventListener('popstate', f); setTimeout(f, 450); });
+  async function delClip(c, data) {
+    const ok = await confirmBox('이 클립을 뺄까요?', '같이 간 사람들의 영상에서도 빠지고, 되돌릴 수 없어요.', '빼기');
+    if (!ok) return false;
+    await afterNav();
+    const r = await sb().from('trip_clips').delete().eq('id', c.id);
+    if (r.error) { toast('빼지 못했어요'); return false; }
+    sb().storage.from(BUCKET).remove([c.path, c.thumb].filter(Boolean)).catch(() => {});
+    data.clips = data.clips.filter((x) => x.id !== c.id);
+    return true;
+  }
+  function clipMenu(tripId, data, c, refresh) {
+    if (!c) return;
+    const row = (k, ic, t, col) => '<button data-k="' + k + '" style="display:flex;align-items:center;gap:12px;min-height:52px;padding:0 4px;border:none;background:none;font:inherit;font-size:16px;font-weight:700;color:' + col + ';cursor:pointer;text-align:left">' + svg(ic, 22) + t + '</button>';
+    const el = sheet('클립 메뉴', '<div style="display:flex;flex-direction:column">' + row('edit', 'scis', '편집하기', '#0E1116') + row('del', 'trash', '이 클립 빼기', '#E5484D') + '</div>');
+    el.querySelector('[data-k="edit"]').onclick = async () => { close(el); await afterNav(); if (await reEdit(tripId, data, c)) refresh(); };
+    el.querySelector('[data-k="del"]').onclick = async () => { close(el); await afterNav(); if (await delClip(c, data)) refresh(); };
   }
 
   // 이미 올린 내 클립 다시 편집: 올라간 영상을 받아서 자르기·비율·확대·회전 후 바꿔 올려요
