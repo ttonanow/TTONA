@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="yh-ver" content="v289">
+<meta name="yh-ver" content="v291">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#FFFFFF">
@@ -3967,6 +3967,53 @@ else go(location.hash.slice(1) || 'home');
   window.addEventListener('scroll', ask, { passive: true }); window.addEventListener('resize', ask);
   window.addEventListener('hashchange', () => setTimeout(find, 60));
   setInterval(find, 700);
+})();
+
+</script>
+<script>
+// 앱(1.4.0~): 사진·영상 고르기를 폰의 갤러리 앱(앨범·전체 사진)으로. 웹이나 예전 앱에서는 원래 창 그대로
+(function () {
+  const has = (n) => { try { const C = window.Capacitor; return !!(window.yhNat && window.yhNat.on() && C && C.isPluginAvailable && C.isPluginAvailable(n)); } catch (e) { return false; } };
+  const ok = () => has('GalleryPick');
+  const kindOf = (inp) => {
+    if (inp.hasAttribute('capture')) return '';
+    const a = (inp.getAttribute('accept') || '').toLowerCase();
+    if (!a) return '';
+    const img = /image\//.test(a), vid = /video\//.test(a);
+    if (/\*\/\*/.test(a) || /application|text|audio|\.pdf/.test(a)) return '';
+    return img && vid ? 'pickMedia' : vid ? 'pickVideos' : img ? 'pickImages' : '';
+  };
+  async function toFile(f) {
+    const C = window.Capacitor;
+    let blob = null;
+    const src = f.webPath || (C.convertFileSrc ? C.convertFileSrc(f.path) : '');
+    if (src) { try { const r = await fetch(src); if (r.ok) blob = await r.blob(); } catch (e) { blob = null; } }
+    if ((!blob || !blob.size) && f.path && (f.size || 0) < 60 * 1048576) {
+      const r = await window.yhNat.call('Filesystem', 'readFile', { path: f.path });
+      const bin = atob(r.data); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      blob = new Blob([u], { type: f.mimeType || '' });
+    }
+    if (!blob) throw new Error('read');
+    return new File([blob], f.name || ('media-' + Date.now()), { type: f.mimeType || blob.type || '', lastModified: f.modifiedAt || Date.now() });
+  }
+  let busy = false;
+  document.addEventListener('click', (e) => {
+    const inp = e.target;
+    if (!inp || inp.tagName !== 'INPUT' || inp.type !== 'file' || inp.disabled) return;
+    const kind = kindOf(inp); if (!kind || !ok()) return;
+    e.preventDefault();
+    if (busy) return; busy = true;
+    window.yhNat.call('GalleryPick', 'pick', { type: kind === 'pickVideos' ? 'video' : 'image', multiple: !!inp.multiple }).then(async (res) => {
+      const list = (res && res.files) || []; if (!list.length) return;
+      const files = [];
+      for (const f of list) { try { files.push(await toFile(f)); } catch (x) { console.error(x); } }
+      if (!files.length) return;
+      const dt = new DataTransfer(); files.forEach((f) => dt.items.add(f));
+      inp.files = dt.files;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+    }).catch((x) => { if (!/cancel/i.test(String(x && (x.message || x)))) console.error(x); }).finally(() => { busy = false; });
+  }, true);
 })();
 
 </script>
