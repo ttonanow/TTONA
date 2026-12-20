@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="yh-ver" content="v353">
+<meta name="yh-ver" content="v354">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#FFFFFF">
@@ -2754,7 +2754,7 @@ async function gnbTrip(e) {
 }
 function mountGnb(root) {
   // 하단 탭은 쓰지 않기로 (내 정보는 일정 홈 오른쪽 위 프로필로) — 다시 쓰려면 아래 줄만 지우면 돼요
-  if (!(window.YH && YH.plaza && YH.plaza.tester()) || (window.__yhRoute === 'plaza' && location.hash.split('?')[0] !== '#plaza')) { const o = root.querySelector(':scope > nav[data-gnb]'); if (o) o.remove(); document.documentElement.classList.remove('yh-gnb-on'); return; }
+  if (!(window.YH && YH.plaza && YH.plaza.on()) || (window.__yhRoute === 'plaza' && location.hash.split('?')[0] !== '#plaza')) { const o = root.querySelector(':scope > nav[data-gnb]'); if (o) o.remove(); document.documentElement.classList.remove('yh-gnb-on'); return; }
   const r = window.__yhRoute || '';
   const tab = GNB_TABS.find((x) => x[2].includes(r));
   document.documentElement.classList.toggle('yh-gnb-on', !!tab);
