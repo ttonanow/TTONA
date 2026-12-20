@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="yh-ver" content="v335">
+<meta name="yh-ver" content="v336">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#FFFFFF">
@@ -186,7 +186,7 @@
       const r = el && el.getBoundingClientRect();
       const cover = document.querySelector('[role="dialog"],[aria-modal="true"],[role="listbox"]');
       const vis = !!r && r.width >= 200 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight && !cover && !document.hidden;
-      if (!vis) { if (b && b.shown) { b.shown = false; N.call('Admob', 'hideBanner', { id: b.id }).catch(() => {}); } return; }
+      if (!vis) { if (b && b.shown) { b.shown = false; N.call('Admob', 'hideBanner', { id: b.id }).catch(() => {}); const off = { x: b.frame.x, y: -2000, width: b.frame.width, height: 100 }; b.frame = off; N.call('Admob', 'setBannerFrame', { id: b.id, frame: off }).catch(() => {}); } return; }
       if (A.hgt[slot] && el && el.style.height !== A.hgt[slot] + 'px') el.style.height = A.hgt[slot] + 'px';
       const f = { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: 100 };
       if (!b) {
