@@ -1,5 +1,5 @@
 // 또나 서비스 워커: 화면은 항상 최신을 먼저 받고, 오프라인일 때만 저장본을 써요. 서버 데이터는 항상 실시간.
-const CACHE = 'ttona-v359';
+const CACHE = 'ttona-v360';
 const CITY = 'ttona-city-1'; // 앱 버전을 올려도 지우지 않는 도시 사진 저장소
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon.svg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
