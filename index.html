@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="yh-ver" content="v357">
+<meta name="yh-ver" content="v358">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#FFFFFF">
@@ -330,12 +330,14 @@ Object.defineProperty(window, '__yhNative', { get: () => window.yhNat.on(), conf
       const PN = { kakao: '카카오', google: 'Google', apple: 'Apple' };
       const el = document.createElement('div');
       el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
-      el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(14,17,22,.45);display:flex;align-items:flex-end;justify-content:center';
-      el.innerHTML = '<div style="width:100%;max-width:480px;background:#fff;border-radius:24px 24px 0 0;padding:28px 20px calc(20px + env(safe-area-inset-bottom));box-sizing:border-box;font-family:inherit">'
-        + '<p style="margin:0 0 8px;font-size:19px;font-weight:700;color:#0E1116;letter-spacing:-.3px">이미 또나에서 쓰던 ' + (PN[prov] || '') + ' 계정이에요</p>'
-        + '<p style="margin:0 0 24px;font-size:15px;line-height:1.55;color:#555B66">그 계정으로 로그인하면 쓰던 여행이 보여요. 지금 만든 여행 ' + n + '개는 옮겨지지 않아요.</p>'
-        + '<button data-go style="width:100%;min-height:54px;border:0;border-radius:14px;background:#1F4BFF;color:#fff;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer">그 계정으로 로그인</button>'
-        + '<button data-no style="width:100%;min-height:48px;margin-top:6px;border:0;background:none;color:#555B66;font-size:15px;font-family:inherit;cursor:pointer">지금 계정 계속 쓰기</button></div>';
+      el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(14,17,22,.45);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box';
+      el.innerHTML = '<div style="width:100%;max-width:320px;background:#fff;border-radius:20px;padding:24px 20px 20px;box-sizing:border-box;font-family:inherit;display:flex;flex-direction:column;gap:10px;text-align:center">'
+        + '<h2 style="margin:0;font-size:18px;font-weight:700;color:#0E1116;letter-spacing:-.3px;line-height:1.4">이미 또나에서 쓰던<br>' + (PN[prov] || '') + ' 계정이에요</h2>'
+        + '<p style="margin:0 0 8px;font-size:14px;line-height:1.5;color:#555B66">그 계정으로 로그인하면 쓰던 여행이 보여요.<br>지금 만든 여행 ' + n + '개는 옮겨지지 않아요.</p>'
+        + '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'
+        + '<button data-no style="min-height:52px;border:none;border-radius:12px;background:#F2F4F7;color:#0E1116;font:inherit;font-size:15px;font-weight:700;cursor:pointer">취소</button>'
+        + '<button data-go style="min-height:52px;border:none;border-radius:12px;background:#1F4BFF;color:#fff;font:inherit;font-size:15px;font-weight:700;cursor:pointer">로그인</button>'
+        + '</div></div>';
       const close = () => el.remove();
       el.addEventListener('click', (e) => { if (e.target === el) close(); });
       el.querySelector('[data-no]').onclick = close;
