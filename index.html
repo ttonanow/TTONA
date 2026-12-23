@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="yh-ver" content="v361">
+<meta name="yh-ver" content="v362">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#FFFFFF">
@@ -3635,45 +3635,135 @@ else go(location.hash.slice(1) || 'home');
     return c;
   }
 
-  // 일정표 PDF (A4 문서, 표 형식, 여러 쪽) — 이미지와 달리 인쇄·보관용
-  function drawPlanDoc(trip, members, stops, flights, days) {
+  // 상황별 자주 쓰는 말 (번역 화면 데이터를 그대로 씀): [[상황, [[한국어, 외국어, 발음]...]]...]
+  const SIT_L = { food: '식당', move: '길찾기', shop: '쇼핑', stay: '숙소' };
+  function grabJSON(js, marker) {
+    const i = js.indexOf(marker); if (i < 0) return null;
+    const a = js.indexOf('{', i + marker.length - 1); let dep = 0, str = false, esc = false;
+    for (let k = a; k < js.length; k++) {
+      const ch = js[k];
+      if (str) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') str = false; continue; }
+      if (ch === '"') str = true; else if (ch === '{') dep++; else if (ch === '}') { dep--; if (!dep) { try { return JSON.parse(js.slice(a, k + 1)); } catch (e) { return null; } } }
+    }
+    return null;
+  }
+  function trJS() { try { return (APP.screens.translate && APP.screens.translate.js) || ''; } catch (e) { return ''; } }
+  function phrLang(trip) {
+    const ci = YH.cityInfo ? YH.cityInfo(trip.city) : null, c = ci && ci.country;
+    if (c === '대한민국' || c === '한국') return '';
+    let lg = (YH.LANG && YH.LANG[c]) || (c ? 'en' : '');
+    if (lg === 'zh-HK') lg = 'zh-TW';
+    const js = trJS(), m = js.match(new RegExp("\\['" + lg.replace('-', '\\-') + "', '([^']+)'"));
+    return lg ? { lg, label: m ? m[1] : lg } : '';
+  }
+  async function phrRows(L, sits) {
+    const js = trJS(), P = grabJSON(js, 'const P = {'); if (!P || !L) return [];
+    const lg = L.lg; let M = {};
+    if (lg === 'ja') Object.keys(P).forEach((k) => P[k].forEach((r) => { M[r[0]] = [r[1], r[3] || '']; }));
+    else if (lg === 'en') { const E = grabJSON(js, 'this._en = (this._en = {') || grabJSON(js, 'this._en = {'); const D = (E && E.P) || {}; Object.keys(D).forEach((k) => { M[k] = [D[k][0], D[k][1] || '']; }); }
+    else if (lg === 'th') { const T = grabJSON(js, 'this._th = (this._th = {') || grabJSON(js, 'this._th = {') || {}; Object.keys(T).forEach((k) => { M[k] = [T[k][0], T[k][1] || '']; }); }
+    const all = []; sits.forEach((k) => (P[k] || []).forEach((r) => all.push(r[0])));
+    const need = all.filter((q) => !M[q]);
+    if (need.length) {
+      let c = {}; try { c = JSON.parse(localStorage.getItem('yh-phr:' + lg) || '{}') || {}; } catch (e) {}
+      if (!need.every((q) => c[q])) {
+        const key = window.GTRANS_KEY || window.GMAPS_KEY;
+        if (key) {
+          try {
+            const qs = Object.keys(P).flatMap((k) => P[k].map((r) => r[0]));
+            const j = await fetch('https://translation.googleapis.com/language/translate/v2?key=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: qs, source: 'ko', target: lg, format: 'text' }) }).then((r) => r.json());
+            const T = (j && j.data && j.data.translations) || [];
+            if (T.length === qs.length) { const d = document.createElement('textarea'); qs.forEach((q, i) => { d.innerHTML = T[i].translatedText || ''; c[q] = d.value; }); try { localStorage.setItem('yh-phr:' + lg, JSON.stringify(c)); } catch (e) {} }
+          } catch (e) { console.warn('phrases', e); }
+        }
+      }
+      need.forEach((q) => { if (c[q]) M[q] = [c[q], '']; });
+    }
+    return sits.map((k) => [SIT_L[k], (P[k] || []).map((r) => [r[0], (M[r[0]] || [''])[0], (M[r[0]] || ['', ''])[1]]).filter((x) => x[1])]).filter((x) => x[1].length);
+  }
+  const noteTitle = (r) => { const isF = /\.[A-Za-z0-9]{2,5}$/.test(r.title || ''); const ti = isF ? '' : (r.title || '').trim(); return ti || (r.body || '').trim().split('\n')[0].slice(0, 40) || (r.type === 'photo' ? '사진' : '메모'); };
+  async function noteImgs(notes) {
+    const ph = notes.filter((r) => r.type === 'photo' && r.path); if (!ph.length) return {};
+    let urls = {}; try { urls = await YH.vaultUrls(ph.map((r) => r.path)); } catch (e) { return {}; }
+    const out = {};
+    await Promise.all(ph.map((r) => new Promise((res) => { const u = urls[r.path]; if (!u) return res(); const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { out[r.id] = im; res(); }; im.onerror = () => res(); im.src = u; setTimeout(res, 8000); })));
+    return out;
+  }
+
+  // 일정표 PDF (A4 문서, 표 형식, 여러 쪽) — 이미지와 달리 인쇄·보관용. 고른 노트·자주 쓰는 말은 뒤에 이어 붙임
+  function drawPlanDoc(trip, members, stops, flights, days, extra) {
     // A4(595×842pt)를 pt 단위로 그대로 그림 → 본문 9.5~10pt, 제목 18pt (보통 문서 크기)
     const W = 595, H = 842, P = 48, TW = W - P * 2;
-    const CT = P, CP = P + 64, CM = P + 300; // 열 위치: 시간 · 장소 · 메모
+    const CT = P, CP = P + 64, CM = P + 300; // 일정 열: 시간 · 장소 · 메모
     const wP = CM - CP - 16, wM = W - P - CM;
+    const X = extra || {}, notes = X.notes || [], phr = X.phr || [], imgs = X.imgs || {}, L = X.lang || null;
+    const hasPron = phr.some(([, R]) => R.some((r) => r[2]));
+    const K1 = P + 8, K2 = P + 176, K3 = P + (hasPron ? 352 : 499); // 자주 쓰는 말 열: 한국어 · 외국어 · 발음
     const nDays = YH.D.nights(trip) + 1;
     const dayList = days && days.length ? days : Array.from({ length: nDays }, (_, i) => i + 1);
     const [, mg] = ctxOf(1, 1);
-    // 줄 만들기
     const rows = [];
+    // 일정
     dayList.forEach((d) => {
       const date = new Date(YH.D.parse(trip.start_date).getTime() + (d - 1) * 864e5);
-      const L = [];
-      (flights || []).forEach((f) => { const fd = f.dep_date || ''; if (fd === YH.D.iso(date)) L.push({ fl: true, time: f.dir === 'in' ? f.dep_time : f.arr_time, name: (f.dir === 'in' ? f.from_code : f.to_code) + ' 공항 ' + (f.dir === 'in' ? '출발' : '도착'), sub: [f.flight_no, f.dir === 'in' ? f.from_term : f.to_term].filter(Boolean).join(' · ') }); });
-      stops.filter((x) => x.day === d).sort((a, b) => (a.position || 0) - (b.position || 0)).forEach((x) => L.push({ time: x.time || '', name: x.name, sub: x.memo || '' }));
-      L.sort((a, b) => (a.time || '99') < (b.time || '99') ? -1 : 1);
-      rows.push({ day: true, d, date, h: 26 });
-      if (!L.length) rows.push({ empty: true, h: 26 });
+      const Ls = [];
+      (flights || []).forEach((f) => { const fd = f.dep_date || ''; if (fd === YH.D.iso(date)) Ls.push({ fl: true, time: f.dir === 'in' ? f.dep_time : f.arr_time, name: (f.dir === 'in' ? f.from_code : f.to_code) + ' 공항 ' + (f.dir === 'in' ? '출발' : '도착'), sub: [f.flight_no, f.dir === 'in' ? f.from_term : f.to_term].filter(Boolean).join(' · ') }); });
+      stops.filter((x) => x.day === d).sort((a, b) => (a.position || 0) - (b.position || 0)).forEach((x) => Ls.push({ time: x.time || '', name: x.name, sub: x.memo || '' }));
+      Ls.sort((a, b) => (a.time || '99') < (b.time || '99') ? -1 : 1);
+      rows.push({ ctx: 'plan', day: true, d, date, h: 26, keep: true });
+      if (!Ls.length) rows.push({ ctx: 'plan', empty: true, h: 26 });
       let n = 0;
-      L.forEach((x) => {
+      Ls.forEach((x) => {
         if (!x.fl) n++;
         font(mg, 10, true); const nl = wrap(mg, (x.fl ? '✈ ' : n + '. ') + x.name, wP);
         font(mg, 9, false); const ml = x.sub ? wrap(mg, x.sub, wM).slice(0, 4) : [];
-        rows.push({ x, nl, ml, h: Math.max(nl.length * 14, ml.length * 13, 14) + 14 });
+        rows.push({ ctx: 'plan', x, nl, ml, h: Math.max(nl.length * 14, ml.length * 13, 14) + 14 });
       });
     });
-    // 쪽 나누기 (첫 쪽만 제목, 쪽마다 표 머리줄, Day 줄은 다음 줄과 같이)
+    rows.push({ end: 'plan', h: 0 });
+    // 노트
+    if (notes.length) {
+      rows.push({ sec: '노트', h: 50, keep: true });
+      notes.forEach((r, i) => {
+        font(mg, 11, true); const tl = wrap(mg, noteTitle(r), TW);
+        rows.push({ nh: true, tl, meta: (new Date(r.created_at).getMonth() + 1) + '월 ' + new Date(r.created_at).getDate() + '일', first: !!i, h: tl.length * 15 + (i ? 30 : 14), keep: true });
+        const im = imgs[r.id];
+        if (im) { const iw = Math.min(TW, 320), ih = Math.min(300, iw * im.naturalHeight / Math.max(1, im.naturalWidth)), w2 = ih * im.naturalWidth / Math.max(1, im.naturalHeight); rows.push({ img: im, iw: Math.min(iw, w2), ih, h: ih + 10 }); }
+        const isF = /\.[A-Za-z0-9]{2,5}$/.test(r.title || ''), body = (r.body || '').trim();
+        const text = r.type === 'memo' && !isF && body.split('\n')[0].slice(0, 40) === (r.title || '').trim() ? body.split('\n').slice(1).join('\n').trim() : body;
+        font(mg, 10, false);
+        text.split('\n').forEach((p) => { const ls = p.trim() ? wrap(mg, p, TW) : ['']; ls.forEach((t) => rows.push({ nb: t, h: 16 })); });
+      });
+    }
+    // 자주 쓰는 말
+    if (phr.length) {
+      rows.push({ sec: '자주 쓰는 말' + (L ? ' · ' + L.label : ''), h: 50, keep: true });
+      phr.forEach(([sit, R]) => {
+        rows.push({ ctx: 'phr', ps: sit, h: 26, keep: true });
+        R.forEach((r) => {
+          font(mg, 10, false); const a = wrap(mg, r[0], K2 - K1 - 14);
+          font(mg, 10, true); const b = wrap(mg, r[1], K3 - K2 - 14);
+          font(mg, 9, false); const c = r[2] ? wrap(mg, r[2], W - P - K3 - 8) : [];
+          rows.push({ ctx: 'phr', pr: [a, b, c], h: Math.max(a.length, b.length, c.length) * 14 + 14 });
+        });
+      });
+      rows.push({ end: 'phr', h: 0 });
+    }
+    // 쪽 나누기 (첫 쪽만 제목, 표가 이어지는 쪽은 머리줄을 다시, 제목·Day 줄은 다음 줄과 같이)
     const TOP1 = P + 70, TOPN = P, HEAD = 24, BOT = H - P - 20;
-    const pagesRows = []; let cur = [], y = TOP1 + HEAD;
+    const pages = []; let cur = [], y = TOP1, ctx = null;
+    const startCtx = (r) => r.ctx && r.ctx !== ctx;
     rows.forEach((r, i) => {
-      const keep = r.day && rows[i + 1] ? rows[i + 1].h : 0;
-      if (y + r.h + keep > BOT && cur.length) { pagesRows.push(cur); cur = []; y = TOPN + HEAD; }
+      if (r.end) { if (ctx === r.end) { cur.push(r); ctx = null; } return; }
+      let add = r.h + (startCtx(r) ? HEAD : 0) + (r.keep && rows[i + 1] ? rows[i + 1].h : 0);
+      if (y + add > BOT && cur.length) { pages.push(cur); cur = []; y = TOPN; if (ctx && r.ctx === ctx) { cur.push({ head: ctx, h: HEAD }); y += HEAD; } else ctx = null; }
+      if (startCtx(r)) { cur.push({ head: r.ctx, h: HEAD }); y += HEAD; ctx = r.ctx; }
       cur.push(r); y += r.h;
     });
-    if (cur.length) pagesRows.push(cur);
-    const N = pagesRows.length, out = [];
+    if (cur.length) pages.push(cur);
+    const N = pages.length, out = [];
     const line = (g, x, yy, w, col) => { g.fillStyle = col; g.fillRect(x, yy, w, 0.75); };
-    pagesRows.forEach((list, pi) => {
+    pages.forEach((list, pi) => {
       const [c, g] = ctxOf(W, H);
       g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, H);
       let y = TOPN;
@@ -3684,30 +3774,43 @@ else go(location.hash.slice(1) || 'home');
         g.fillStyle = '#0E1116'; g.fillRect(P, P + 54, TW, 1.2);
         y = TOP1;
       }
-      // 표 머리줄
-      g.fillStyle = '#F2F4F7'; g.fillRect(P, y, TW, HEAD);
-      font(g, 8.5, true); g.fillStyle = '#555B66';
-      g.fillText('시간', CT + 8, y + 16); g.fillText('장소', CP, y + 16); g.fillText('메모', CM, y + 16);
-      y += HEAD;
       list.forEach((r) => {
-        if (r.day) {
+        if (r.head) {
+          g.fillStyle = '#F2F4F7'; g.fillRect(P, y, TW, HEAD); font(g, 8.5, true); g.fillStyle = '#555B66';
+          if (r.head === 'plan') { g.fillText('시간', CT + 8, y + 16); g.fillText('장소', CP, y + 16); g.fillText('메모', CM, y + 16); }
+          else { g.fillText('한국어', K1, y + 16); g.fillText(L ? L.label : '외국어', K2, y + 16); if (hasPron) g.fillText('읽는 법', K3, y + 16); }
+        } else if (r.end) { line(g, P, y, TW, '#C9CFD9'); }
+        else if (r.sec) {
+          font(g, 13, true); g.fillStyle = '#0E1116'; g.fillText(r.sec, P, y + 32);
+          g.fillStyle = '#0E1116'; g.fillRect(P, y + 42, TW, 1.2);
+        } else if (r.day || r.ps) {
           line(g, P, y, TW, '#C9CFD9');
           g.fillStyle = '#F8F9FB'; g.fillRect(P, y + 0.75, TW, r.h - 0.75);
-          font(g, 10, true); g.fillStyle = '#1F4BFF'; g.fillText('Day ' + r.d, CT + 8, y + 17);
-          const dw = g.measureText('Day ' + r.d + '   ').width;
-          font(g, 9.5, false); g.fillStyle = '#0E1116'; g.fillText((r.date.getMonth() + 1) + '월 ' + r.date.getDate() + '일 ' + '일월화수목금토'[r.date.getDay()] + '요일', CT + 8 + dw, y + 17);
+          if (r.day) {
+            font(g, 10, true); g.fillStyle = '#1F4BFF'; g.fillText('Day ' + r.d, CT + 8, y + 17);
+            const dw = g.measureText('Day ' + r.d + '   ').width;
+            font(g, 9.5, false); g.fillStyle = '#0E1116'; g.fillText((r.date.getMonth() + 1) + '월 ' + r.date.getDate() + '일 ' + '일월화수목금토'[r.date.getDay()] + '요일', CT + 8 + dw, y + 17);
+          } else { font(g, 10, true); g.fillStyle = '#1F4BFF'; g.fillText(r.ps, K1, y + 17); }
         } else if (r.empty) {
-          line(g, P, y, TW, '#E6E9EE');
-          font(g, 9, false); g.fillStyle = '#8A909B'; g.fillText('아직 일정이 없어요', CP, y + 17);
-        } else {
+          line(g, P, y, TW, '#E6E9EE'); font(g, 9, false); g.fillStyle = '#8A909B'; g.fillText('아직 일정이 없어요', CP, y + 17);
+        } else if (r.x) {
           line(g, P, y, TW, '#E6E9EE');
           font(g, 9.5, true); g.fillStyle = '#555B66'; g.fillText(r.x.time || '–', CT + 8, y + 18);
           let yy = y + 18; font(g, 10, true); g.fillStyle = '#0E1116'; r.nl.forEach((t) => { g.fillText(t, CP, yy); yy += 14; });
           yy = y + 18; font(g, 9, false); g.fillStyle = '#555B66'; r.ml.forEach((t) => { g.fillText(t, CM, yy); yy += 13; });
-        }
+        } else if (r.pr) {
+          line(g, P, y, TW, '#E6E9EE');
+          let yy = y + 18; font(g, 10, false); g.fillStyle = '#555B66'; r.pr[0].forEach((t) => { g.fillText(t, K1, yy); yy += 14; });
+          yy = y + 18; font(g, 10, true); g.fillStyle = '#0E1116'; r.pr[1].forEach((t) => { g.fillText(t, K2, yy); yy += 14; });
+          yy = y + 18; font(g, 9, false); g.fillStyle = '#555B66'; r.pr[2].forEach((t) => { g.fillText(t, K3, yy); yy += 14; });
+        } else if (r.nh) {
+          let yy = y + (r.first ? 26 : 10); if (r.first) line(g, P, y + 6, TW, '#E6E9EE');
+          font(g, 11, true); g.fillStyle = '#0E1116'; r.tl.forEach((t) => { g.fillText(t, P, yy); yy += 15; });
+          font(g, 8.5, false); g.fillStyle = '#8A909B'; g.textAlign = 'right'; g.fillText(r.meta, W - P, y + (r.first ? 26 : 10)); g.textAlign = 'left';
+        } else if (r.img) { try { g.drawImage(r.img, P, y + 2, r.iw, r.ih); } catch (e) {} }
+        else if (r.nb != null) { font(g, 10, false); g.fillStyle = '#333A45'; g.fillText(r.nb, P, y + 12); }
         y += r.h;
       });
-      line(g, P, y, TW, '#C9CFD9');
       font(g, 8.5, false); g.fillStyle = '#8A909B'; g.textAlign = 'center'; g.fillText((pi + 1) + ' / ' + N, W / 2, H - P + 14); g.textAlign = 'left';
       out.push(c);
     });
@@ -3830,7 +3933,9 @@ else go(location.hash.slice(1) || 'home');
     const [trip, members, stops, flights, ex] = await Promise.all([YH.trip(tripId), YH.members(tripId).catch(() => []), YH.stops(tripId).catch(() => []), (YH.flights ? YH.flights(tripId) : Promise.resolve([])).catch(() => []), YH.expenses(tripId).catch(() => [])]);
     if (!trip) { el.remove(); return; }
     const nDays = YH.D.nights(trip) + 1;
-    let what = 'plan', days = [], fmt = 'img';
+    let what = 'plan', days = [], fmt = 'img', nsel = [], ssel = [];
+    const vrows = ((await (YH.vault ? YH.vault(tripId) : Promise.resolve([])).catch(() => [])) || []).filter((r) => r.type === 'memo' || r.type === 'photo');
+    const PL = phrLang(trip);
     // 고르면 굵어져도 너비가 그대로이게: 굵은 글자 자리를 미리 잡아둠
     const pt = (t) => '<span style="display:inline-grid"><span style="grid-area:1/1">' + t + '</span><span aria-hidden="true" style="grid-area:1/1;font-weight:700;visibility:hidden;height:0">' + t + '</span></span>';
     const pill = (on, dis) => 'min-height:40px;padding:0 16px;border:none;border-radius:10px;font:inherit;font-size:14px;cursor:' + (dis ? 'default' : 'pointer') + ';' + (on ? 'background:#C6F432;font-weight:700;color:#0E1116' : dis ? 'background:#F2F4F7;color:#B3B9C4' : 'background:#F2F4F7;color:#0E1116');
@@ -3843,6 +3948,8 @@ else go(location.hash.slice(1) || 'home');
         '<div style="display:flex;flex-direction:column;gap:8px">' + lab('무엇을') + '<div style="display:flex;gap:8px">' + opt('plan', '일정', '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>') + opt('money', '가계부 · 정산', '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M16 12.5h2"/><path d="M3 9.5h18"/>') + '</div></div>' +
         (what === 'plan' ? '<div style="display:flex;flex-direction:column;gap:8px">' + lab('어떤 날') + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button data-d="0" style="' + pill(!days.length) + '">' + pt('전체') + '</button>' + Array.from({ length: nDays }, (_, i) => '<button data-d="' + (i + 1) + '" style="' + pill(days.includes(i + 1)) + '">' + pt('Day ' + (i + 1)) + '</button>').join('') + '</div></div>' : '') +
         '<div style="display:flex;flex-direction:column;gap:8px">' + lab('형식') + '<div style="display:flex;gap:6px"><button data-f="img" style="' + pill(fmt === 'img') + '">' + pt('이미지') + '</button><button data-f="pdf" style="' + pill(fmt === 'pdf') + '">' + pt('PDF') + '</button><button data-f="csv" ' + (what === 'plan' ? 'disabled' : '') + ' style="' + pill(fmt === 'csv', what === 'plan') + '">' + pt('엑셀') + '</button></div></div>' +
+        (what === 'plan' && fmt === 'pdf' ? '<div style="display:flex;flex-direction:column;gap:8px">' + lab('노트') + (vrows.length ? '<div style="display:flex;gap:6px;flex-wrap:wrap">' + vrows.map((r) => { const ti = noteTitle(r); return '<button data-n="' + esc(r.id) + '" style="' + pill(nsel.includes(String(r.id))) + ';max-width:100%">' + pt(esc(ti.length > 14 ? ti.slice(0, 14) + '…' : ti)) + '</button>'; }).join('') + '</div>' : '<span style="font-size:13px;color:#8A909B">보관함에 노트가 없어요</span>') + '</div>' +
+          (PL ? '<div style="display:flex;flex-direction:column;gap:8px">' + lab('자주 쓰는 말 · ' + esc(PL.label)) + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + Object.keys(SIT_L).map((k) => '<button data-s="' + k + '" style="' + pill(ssel.includes(k)) + '">' + pt(SIT_L[k]) + '</button>').join('') + '</div></div>' : '') : '') +
         '<div style="display:flex"><button data-go style="' + BTN() + '">미리보기</button></div></div>';
     };
     draw();
@@ -3851,16 +3958,22 @@ else go(location.hash.slice(1) || 'home');
       const w = t.closest('[data-w]'); if (w) { what = w.dataset.w; draw(); return; }
       const d = t.closest('[data-d]'); if (d) { const n = +d.dataset.d; days = !n ? [] : days.includes(n) ? days.filter((x) => x !== n) : days.concat(n).sort((a, b) => a - b); if (days.length === nDays) days = []; draw(); return; }
       const f = t.closest('[data-f]'); if (f && !f.disabled) { fmt = f.dataset.f; draw(); return; }
-      if (t.closest('[data-go]')) { el.remove(); preview(trip, members, stops, flights, ex, what, days, fmt); }
+      const nb = t.closest('[data-n]'); if (nb) { const id = nb.dataset.n; nsel = nsel.includes(id) ? nsel.filter((x) => x !== id) : nsel.concat(id); draw(); return; }
+      const sb2 = t.closest('[data-s]'); if (sb2) { const k = sb2.dataset.s; ssel = ssel.includes(k) ? ssel.filter((x) => x !== k) : Object.keys(SIT_L).filter((x) => x === k || ssel.includes(x)); draw(); return; }
+      if (t.closest('[data-go]')) { el.remove(); preview(trip, members, stops, flights, ex, what, days, fmt, { notes: vrows.filter((r) => nsel.includes(String(r.id))), sits: ssel, lang: PL }); }
     });
   }
 
-  async function preview(trip, members, stops, flights, ex, what, days, fmt) {
+  async function preview(trip, members, stops, flights, ex, what, days, fmt, sel) {
     const el = layer('미리보기', '#FFFFFF');
     const base = (trip.title || trip.city).replace(/[\\/:*?"<>|]/g, '') + (what === 'plan' ? ' 일정' : ' 정산');
     try { await document.fonts.ready; } catch (e) {}
     let canvases = [], blob = null, fname = '';
-    if (what === 'plan') canvases = fmt === 'pdf' ? drawPlanDoc(trip, members, stops, flights, days) : [drawPlan(trip, members, stops, flights, days)];
+    if (what === 'plan' && fmt === 'pdf') {
+      const S0 = sel || {}, notes = S0.notes || [];
+      const [phr, imgs] = await Promise.all([S0.sits && S0.sits.length ? phrRows(S0.lang, S0.sits).catch(() => []) : [], noteImgs(notes).catch(() => ({}))]);
+      canvases = drawPlanDoc(trip, members, stops, flights, days, { notes, phr, imgs, lang: S0.lang });
+    } else if (what === 'plan') canvases = [drawPlan(trip, members, stops, flights, days)];
     else if (fmt !== 'csv') canvases = drawSettle(trip, members, ex);
     if (fmt === 'img') { blob = await new Promise((r) => canvases[0].toBlob(r, 'image/png')); fname = base + '.png'; }
     else if (fmt === 'pdf') { blob = await pdfOf(canvases); fname = base + '.pdf'; }
