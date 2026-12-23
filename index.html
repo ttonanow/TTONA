@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="yh-ver" content="v360">
+<meta name="yh-ver" content="v361">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#FFFFFF">
@@ -3637,9 +3637,10 @@ else go(location.hash.slice(1) || 'home');
 
   // 일정표 PDF (A4 문서, 표 형식, 여러 쪽) — 이미지와 달리 인쇄·보관용
   function drawPlanDoc(trip, members, stops, flights, days) {
-    const W = 360, H = Math.round(360 * 1.414), P = 28, TW = W - P * 2;
-    const CT = P, CP = P + 46, CM = P + 190; // 열 위치: 시간 · 장소 · 메모
-    const wP = CM - CP - 10, wM = W - P - CM;
+    // A4(595×842pt)를 pt 단위로 그대로 그림 → 본문 9.5~10pt, 제목 18pt (보통 문서 크기)
+    const W = 595, H = 842, P = 48, TW = W - P * 2;
+    const CT = P, CP = P + 64, CM = P + 300; // 열 위치: 시간 · 장소 · 메모
+    const wP = CM - CP - 16, wM = W - P - CM;
     const nDays = YH.D.nights(trip) + 1;
     const dayList = days && days.length ? days : Array.from({ length: nDays }, (_, i) => i + 1);
     const [, mg] = ctxOf(1, 1);
@@ -3651,18 +3652,18 @@ else go(location.hash.slice(1) || 'home');
       (flights || []).forEach((f) => { const fd = f.dep_date || ''; if (fd === YH.D.iso(date)) L.push({ fl: true, time: f.dir === 'in' ? f.dep_time : f.arr_time, name: (f.dir === 'in' ? f.from_code : f.to_code) + ' 공항 ' + (f.dir === 'in' ? '출발' : '도착'), sub: [f.flight_no, f.dir === 'in' ? f.from_term : f.to_term].filter(Boolean).join(' · ') }); });
       stops.filter((x) => x.day === d).sort((a, b) => (a.position || 0) - (b.position || 0)).forEach((x) => L.push({ time: x.time || '', name: x.name, sub: x.memo || '' }));
       L.sort((a, b) => (a.time || '99') < (b.time || '99') ? -1 : 1);
-      rows.push({ day: true, d, date, h: 22 });
-      if (!L.length) rows.push({ empty: true, h: 24 });
+      rows.push({ day: true, d, date, h: 26 });
+      if (!L.length) rows.push({ empty: true, h: 26 });
       let n = 0;
       L.forEach((x) => {
         if (!x.fl) n++;
-        font(mg, 9, true); const nl = wrap(mg, (x.fl ? '✈ ' : n + '. ') + x.name, wP);
-        font(mg, 8.5, false); const ml = x.sub ? wrap(mg, x.sub, wM).slice(0, 4) : [];
-        rows.push({ x, nl, ml, h: Math.max(nl.length * 12, ml.length * 11.5, 12) + 12 });
+        font(mg, 10, true); const nl = wrap(mg, (x.fl ? '✈ ' : n + '. ') + x.name, wP);
+        font(mg, 9, false); const ml = x.sub ? wrap(mg, x.sub, wM).slice(0, 4) : [];
+        rows.push({ x, nl, ml, h: Math.max(nl.length * 14, ml.length * 13, 14) + 14 });
       });
     });
     // 쪽 나누기 (첫 쪽만 제목, 쪽마다 표 머리줄, Day 줄은 다음 줄과 같이)
-    const TOP1 = P + 64, TOPN = P, HEAD = 20, BOT = H - P - 18;
+    const TOP1 = P + 70, TOPN = P, HEAD = 24, BOT = H - P - 20;
     const pagesRows = []; let cur = [], y = TOP1 + HEAD;
     rows.forEach((r, i) => {
       const keep = r.day && rows[i + 1] ? rows[i + 1].h : 0;
@@ -3671,43 +3672,43 @@ else go(location.hash.slice(1) || 'home');
     });
     if (cur.length) pagesRows.push(cur);
     const N = pagesRows.length, out = [];
-    const line = (g, x, yy, w, col) => { g.fillStyle = col; g.fillRect(x, yy, w, 0.6); };
+    const line = (g, x, yy, w, col) => { g.fillStyle = col; g.fillRect(x, yy, w, 0.75); };
     pagesRows.forEach((list, pi) => {
       const [c, g] = ctxOf(W, H);
       g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, H);
       let y = TOPN;
       if (!pi) {
-        font(g, 17, true); g.fillStyle = '#0E1116'; g.fillText((trip.title || trip.city) + ' 일정', P, P + 18);
-        logo(g, W - P - 40, P + 14, 12);
-        font(g, 9, false); g.fillStyle = '#555B66'; g.fillText(krDate(trip.start_date) + '부터 ' + krDate(trip.end_date) + (trip.city ? ' · ' + trip.city : '') + ' · ' + members.length + '명', P, P + 36);
-        g.fillStyle = '#0E1116'; g.fillRect(P, P + 50, TW, 1.2);
+        font(g, 18, true); g.fillStyle = '#0E1116'; g.fillText((trip.title || trip.city) + ' 일정', P, P + 20);
+        logo(g, W - P - 44, P + 16, 13);
+        font(g, 9.5, false); g.fillStyle = '#555B66'; g.fillText(krDate(trip.start_date) + '부터 ' + krDate(trip.end_date) + (trip.city ? ' · ' + trip.city : '') + ' · ' + members.length + '명', P, P + 40);
+        g.fillStyle = '#0E1116'; g.fillRect(P, P + 54, TW, 1.2);
         y = TOP1;
       }
       // 표 머리줄
       g.fillStyle = '#F2F4F7'; g.fillRect(P, y, TW, HEAD);
-      font(g, 8, true); g.fillStyle = '#555B66';
-      g.fillText('시간', CT + 6, y + 13); g.fillText('장소', CP, y + 13); g.fillText('메모', CM, y + 13);
+      font(g, 8.5, true); g.fillStyle = '#555B66';
+      g.fillText('시간', CT + 8, y + 16); g.fillText('장소', CP, y + 16); g.fillText('메모', CM, y + 16);
       y += HEAD;
       list.forEach((r) => {
         if (r.day) {
           line(g, P, y, TW, '#C9CFD9');
-          g.fillStyle = '#F8F9FB'; g.fillRect(P, y + 0.6, TW, r.h - 0.6);
-          font(g, 9.5, true); g.fillStyle = '#1F4BFF'; g.fillText('Day ' + r.d, CT + 6, y + 15);
+          g.fillStyle = '#F8F9FB'; g.fillRect(P, y + 0.75, TW, r.h - 0.75);
+          font(g, 10, true); g.fillStyle = '#1F4BFF'; g.fillText('Day ' + r.d, CT + 8, y + 17);
           const dw = g.measureText('Day ' + r.d + '   ').width;
-          font(g, 9, false); g.fillStyle = '#0E1116'; g.fillText((r.date.getMonth() + 1) + '월 ' + r.date.getDate() + '일 ' + '일월화수목금토'[r.date.getDay()] + '요일', CT + 6 + dw, y + 15);
+          font(g, 9.5, false); g.fillStyle = '#0E1116'; g.fillText((r.date.getMonth() + 1) + '월 ' + r.date.getDate() + '일 ' + '일월화수목금토'[r.date.getDay()] + '요일', CT + 8 + dw, y + 17);
         } else if (r.empty) {
           line(g, P, y, TW, '#E6E9EE');
-          font(g, 8.5, false); g.fillStyle = '#8A909B'; g.fillText('아직 일정이 없어요', CP, y + 15);
+          font(g, 9, false); g.fillStyle = '#8A909B'; g.fillText('아직 일정이 없어요', CP, y + 17);
         } else {
           line(g, P, y, TW, '#E6E9EE');
-          font(g, 9, true); g.fillStyle = '#555B66'; g.fillText(r.x.time || '–', CT + 6, y + 15);
-          let yy = y + 15; font(g, 9, true); g.fillStyle = '#0E1116'; r.nl.forEach((t) => { g.fillText(t, CP, yy); yy += 12; });
-          yy = y + 15; font(g, 8.5, false); g.fillStyle = '#555B66'; r.ml.forEach((t) => { g.fillText(t, CM, yy); yy += 11.5; });
+          font(g, 9.5, true); g.fillStyle = '#555B66'; g.fillText(r.x.time || '–', CT + 8, y + 18);
+          let yy = y + 18; font(g, 10, true); g.fillStyle = '#0E1116'; r.nl.forEach((t) => { g.fillText(t, CP, yy); yy += 14; });
+          yy = y + 18; font(g, 9, false); g.fillStyle = '#555B66'; r.ml.forEach((t) => { g.fillText(t, CM, yy); yy += 13; });
         }
         y += r.h;
       });
       line(g, P, y, TW, '#C9CFD9');
-      font(g, 8, false); g.fillStyle = '#8A909B'; g.textAlign = 'center'; g.fillText((pi + 1) + ' / ' + N, W / 2, H - P + 4); g.textAlign = 'left';
+      font(g, 8.5, false); g.fillStyle = '#8A909B'; g.textAlign = 'center'; g.fillText((pi + 1) + ' / ' + N, W / 2, H - P + 14); g.textAlign = 'left';
       out.push(c);
     });
     return out;
