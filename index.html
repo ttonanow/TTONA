@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="yh-ver" content="v362">
+<meta name="yh-ver" content="v363">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#FFFFFF">
@@ -146,7 +146,10 @@
   // ---- 광고(AdMob, Capawesome 플러그인): 앱 안에서만 동작. 웹에서는 ?adpreview=1 로 자리만 미리보기 ----
   window.yhAds = {
     UNIT: { home: 'ca-app-pub-4559201743792115/1653190419', homeEnd: 'ca-app-pub-4559201743792115/1653190419', place: 'ca-app-pub-4559201743792115/1653190419', saved: 'ca-app-pub-4559201743792115/1653190419', weather: 'ca-app-pub-4559201743792115/1653190419', trips: 'ca-app-pub-4559201743792115/1653190419', dest: 'ca-app-pub-4559201743792115/1653190419', search: 'ca-app-pub-4559201743792115/1653190419' },
-    TEST_UNIT: 'ca-app-pub-3940256099942544/6300978111',
+    // 아이폰은 AdMob iOS 앱(ca-app-pub-4559201743792115~1542705311)의 배너 하나를 모든 자리에 씀
+    UNIT_IOS: 'ca-app-pub-4559201743792115/7765332885',
+    TEST_UNIT: 'ca-app-pub-3940256099942544/6300978111', TEST_UNIT_IOS: 'ca-app-pub-3940256099942544/2934735716',
+    isIOS() { try { return !!(window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'ios'); } catch (e) { return false; } },
     USE_TEST: false,  // 실광고 사용 중 (테스트로 되돌릴 땐 true)
     RETRY_MS: 300000, // 광고 로드에 실패하면 이 시간 동안 자리를 접어둠
     fail: {}, ban: {}, hgt: {}, started: false, off: false, ready: null,
@@ -194,7 +197,7 @@
       if (!b) {
         const id = 'yh-' + slot;
         A.ban[slot] = { id, shown: true, frame: f };
-        N.call('Admob', 'showBanner', { id, adUnitId: A.USE_TEST ? A.TEST_UNIT : A.UNIT[slot], size: 'INLINE_ADAPTIVE_BANNER', frame: f }).catch((e) => {
+        N.call('Admob', 'showBanner', { id, adUnitId: A.isIOS() ? (A.USE_TEST ? A.TEST_UNIT_IOS : A.UNIT_IOS) : (A.USE_TEST ? A.TEST_UNIT : A.UNIT[slot]), size: 'INLINE_ADAPTIVE_BANNER', frame: f }).catch((e) => {
           if (/unimplement|not implemented|not available/i.test(String((e && (e.code || e.message)) || e))) A.off = true; else A.fail[slot] = Date.now();
           delete A.ban[slot]; A.bump();
         });
