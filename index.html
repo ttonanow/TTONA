@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="yh-ver" content="v356">
+<meta name="yh-ver" content="v357">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#FFFFFF">
@@ -59,6 +59,8 @@
   const sb = window.supabase.createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'yh-auth', flowType: 'pkce' } });
   // 비밀번호 재설정 메일의 링크로 돌아오면 새 비밀번호 화면으로
   const BOOT_URL = location.href;
+  // 이름만 쓰던 계정에 간편 로그인을 연결하려는데, 그 계정이 이미 다른 또나 계정에 연결돼 있었던 경우
+  if (/identity_already_exists|already(\+|%20| )linked/i.test(BOOT_URL)) { try { localStorage.setItem('yh-oauth-linked', localStorage.getItem('yh-oauth-prov') || 'google'); } catch (e) {} }
   // 서버에서 켜 둔 로그인 방식 (Supabase 설정을 읽어서 꺼진 버튼은 숨김)
   let AUTH_EXT = null;
   fetch(URL + '/auth/v1/settings', { headers: { apikey: KEY } }).then((r) => r.json()).then((j) => { AUTH_EXT = (j && j.external) || {}; window.dispatchEvent(new Event('yh-auth-cfg')); }).catch(() => {});
@@ -288,6 +290,8 @@ Object.defineProperty(window, '__yhNative', { get: () => window.yhNat.on(), conf
         LS.set('yh-join', null);
         location.hash = '#join/' + code;
       }
+      if (this.user && this.isAnon() && LS.get('yh-oauth-linked')) setTimeout(() => this.linkedHit(), 400);
+      else if (LS.get('yh-oauth-linked')) LS.set('yh-oauth-linked', null);
       return this.user && this.profile;
     },
     async loadProfile() {
@@ -317,18 +321,40 @@ Object.defineProperty(window, '__yhNative', { get: () => window.yhNat.on(), conf
       location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q.toString());
     },
     // 간편 로그인: 이름만 쓰던 계정이면 그 계정에 연결(여행 유지), 아니면 새로 로그인
-    async oauth(provider) {
+    // 이미 다른 또나 계정에 연결된 간편 로그인: 쓰던 여행이 없으면 바로, 있으면 물어보고 그 계정으로 로그인
+    async linkedHit() {
+      const prov = LS.get('yh-oauth-linked') || 'google'; LS.set('yh-oauth-linked', null);
+      let n = 0; try { n = (await this.myTripsAll()).length; } catch (e) {}
+      const go = () => this.oauth(prov, true).catch((e) => { console.error(e); });
+      if (!n) { go(); return; }
+      const PN = { kakao: '카카오', google: 'Google', apple: 'Apple' };
+      const el = document.createElement('div');
+      el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+      el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(14,17,22,.45);display:flex;align-items:flex-end;justify-content:center';
+      el.innerHTML = '<div style="width:100%;max-width:480px;background:#fff;border-radius:24px 24px 0 0;padding:28px 20px calc(20px + env(safe-area-inset-bottom));box-sizing:border-box;font-family:inherit">'
+        + '<p style="margin:0 0 8px;font-size:19px;font-weight:700;color:#0E1116;letter-spacing:-.3px">이미 또나에서 쓰던 ' + (PN[prov] || '') + ' 계정이에요</p>'
+        + '<p style="margin:0 0 24px;font-size:15px;line-height:1.55;color:#555B66">그 계정으로 로그인하면 쓰던 여행이 보여요. 지금 만든 여행 ' + n + '개는 옮겨지지 않아요.</p>'
+        + '<button data-go style="width:100%;min-height:54px;border:0;border-radius:14px;background:#1F4BFF;color:#fff;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer">그 계정으로 로그인</button>'
+        + '<button data-no style="width:100%;min-height:48px;margin-top:6px;border:0;background:none;color:#555B66;font-size:15px;font-family:inherit;cursor:pointer">지금 계정 계속 쓰기</button></div>';
+      const close = () => el.remove();
+      el.addEventListener('click', (e) => { if (e.target === el) close(); });
+      el.querySelector('[data-no]').onclick = close;
+      el.querySelector('[data-go]').onclick = () => { close(); go(); };
+      document.body.appendChild(el);
+    },
+    async oauth(provider, fresh) {
+      LS.set('yh-oauth-prov', provider);
       // 앱(Capacitor)에서는 구글이 앱 안 웹뷰 로그인을 막아서, 시스템 브라우저로 열고 com.ttonanow.ttona://auth 로 돌아와요
       if (window.yhNat && window.yhNat.on()) {
         const opts = { redirectTo: 'https://ttonanow.github.io/TTONA/auth.html', skipBrowserRedirect: true };
-        const r = this.user && this.user.is_anonymous ? await sb.auth.linkIdentity({ provider, options: opts }) : await sb.auth.signInWithOAuth({ provider, options: opts });
+        const r = this.user && this.user.is_anonymous && !fresh ? await sb.auth.linkIdentity({ provider, options: opts }) : await sb.auth.signInWithOAuth({ provider, options: opts });
         if (r.error) throw r.error;
         window.yhDbg('open ' + provider + ' ' + (r.data && r.data.url ? 'url ok' : 'no url'));
         if (r.data && r.data.url) await window.yhNat.call('Browser', 'open', { url: r.data.url }).then(() => window.yhDbg('browser opened'), (e) => window.yhDbg('open err ' + ((e && e.message) || e)));
         return;
       }
       const redirectTo = location.origin + location.pathname;
-      if (this.user && this.user.is_anonymous) {
+      if (this.user && this.user.is_anonymous && !fresh) {
         const { error } = await sb.auth.linkIdentity({ provider, options: { redirectTo } });
         if (error) throw error;
       } else {
@@ -1224,7 +1250,7 @@ Object.defineProperty(window, '__yhNative', { get: () => window.yhNat.on(), conf
       // 로그인 복귀: 앱 주소(com.ttonanow.ttona://auth) 또는 앱 링크로 열린 auth.html 둘 다
       if (url.indexOf('com.ttonanow.ttona://auth') === 0 || /^https:\/\/ttonanow\.github\.io\/TTONA\/auth\.html/.test(url)) {
         window.__yhOAuthDone = true;
-        try { await YH.finishOAuth(url); window.yhDbg('token ok'); } catch (e) { console.error(e); window.yhDbg('token err ' + ((e && e.message) || e)); YH.LS.set('yh-oauth-err', String((e && e.message) || e).slice(0, 80)); }
+        try { await YH.finishOAuth(url); window.yhDbg('token ok'); } catch (e) { console.error(e); window.yhDbg('token err ' + ((e && e.message) || e)); if (/identity_already_exists|already linked/i.test(url + ' ' + ((e && e.message) || ''))) YH.LS.set('yh-oauth-linked', YH.LS.get('yh-oauth-prov') || 'google'); else YH.LS.set('yh-oauth-err', String((e && e.message) || e).slice(0, 80)); }
         try { N.call('Browser', 'close'); } catch (e) {}
         location.replace(location.pathname + '#home'); location.reload();
       } else if (url.indexOf('https://ttonanow.github.io/TTONA') === 0) {
