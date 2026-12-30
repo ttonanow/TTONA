@@ -1,0 +1,7 @@
+.DS_Store
+Key/
+*.p8
+*.mobileprovision
+*.p12
+*.jks
+*.keystore
